@@ -54,6 +54,28 @@ class ProcessOfferImport implements ShouldQueue
             $processedOffers = 0;
 
             foreach ($import->payload as $offerData) {
+            // UA: Блокуємо наявну пропозицію до завершення транзакції.
+            // EN: Lock the existing offer until the transaction finishes.
+            $offer = Offer::query()
+                ->where('supplier_id', $import->supplier_id)
+                ->where('external_id', $offerData['external_id'])
+                ->lockForUpdate()
+                ->first();
+
+            if ($offer !== null) {
+                // UA: Читаємо імпорт, дані якого зараз збережені в пропозиції.
+                // EN: Read the import whose data is currently stored in the offer.
+                $previousImport = OfferImport::query()
+                    ->findOrFail($offer->offer_import_id);
+
+                // UA: Старіші пакети та пакети з однаковим часом не застосовуємо.
+                // EN: Skip older batches and batches with the same timestamp.
+                if ($import->sent_at->lessThanOrEqualTo($previousImport->sent_at)) {
+                    $processedOffers++;
+
+                    continue;
+                }
+            }
                 // UA: Знаходимо житло за кодом або створюємо новий об’єкт.
                 // EN: Find the property by code or create a new one.
                 $property = Property::query()->firstOrCreate(
@@ -66,25 +88,44 @@ class ProcessOfferImport implements ShouldQueue
                     ],
                 );
 
+                $supplierUnits = (int) $offerData['available_units'];
+                $bookedUnits = 0;
+
+                if ($offer !== null) {
+                    $bookedUnits = DB::table('reservations')
+                        ->where('offer_id', $offer->id)
+                        ->where('check_in', $offerData['check_in'])
+                        ->where('check_out', $offerData['check_out'])
+                        ->lockForUpdate()
+                        ->pluck('id')
+                        ->count();
+                }
+
+                $availableUnits = max(0, $supplierUnits - $bookedUnits);
+
                 // UA: Ідентифікатор пропозиції унікальний у межах постачальника.
                 // EN: The external offer ID is unique within its supplier.
-                Offer::query()->updateOrCreate(
-                    [
+                $attributes = [
+                    'property_id' => $property->id,
+                    'offer_import_id' => $import->id,
+                    'check_in' => $offerData['check_in'],
+                    'check_out' => $offerData['check_out'],
+                    'max_guests' => $offerData['max_guests'],
+                    'price' => $offerData['price'],
+                    'currency' => $offerData['currency'],
+                    'available_units' => $availableUnits,
+                    'expires_at' => $offerData['expires_at'],
+                ];
+
+                if ($offer !== null) {
+                    $offer->update($attributes);
+                } else {
+                    Offer::query()->create([
                         'supplier_id' => $import->supplier_id,
                         'external_id' => $offerData['external_id'],
-                    ],
-                    [
-                        'property_id' => $property->id,
-                        'offer_import_id' => $import->id,
-                        'check_in' => $offerData['check_in'],
-                        'check_out' => $offerData['check_out'],
-                        'max_guests' => $offerData['max_guests'],
-                        'price' => $offerData['price'],
-                        'currency' => $offerData['currency'],
-                        'available_units' => $offerData['available_units'],
-                        'expires_at' => $offerData['expires_at'],
-                    ],
-                );
+                        ...$attributes,
+                    ]);
+                }
 
                 $processedOffers++;
             }
