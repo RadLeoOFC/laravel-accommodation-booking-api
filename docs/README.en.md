@@ -15,10 +15,8 @@ Verified environment: Windows, XAMPP PHP 8.2.12, Docker MySQL 8.4.11, and local 
 
 ## Installation
 
-Replace `<REPOSITORY_URL>` with this repository’s clone URL from GitHub’s **Code** button.
-
 ```bash
-git clone <REPOSITORY_URL> laravel-accommodation-booking-api
+git clone https://github.com/RadLeoOFC/laravel-accommodation-booking-api.git
 cd laravel-accommodation-booking-api
 composer install
 ```

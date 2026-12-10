@@ -15,10 +15,8 @@ REST API для асинхронного імпорту пропозицій ж�
 
 ## Встановлення
 
-Замініть `<REPOSITORY_URL>` URL цього репозиторію з кнопки **Code** на GitHub.
-
 ```bash
-git clone <REPOSITORY_URL> laravel-accommodation-booking-api
+git clone https://github.com/RadLeoOFC/laravel-accommodation-booking-api.git
 cd laravel-accommodation-booking-api
 composer install
 ```
